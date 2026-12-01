@@ -38,7 +38,9 @@ export const DetectionAndVideoPage: React.FC<DetectionAndVideoPageProps> = ({
     assessment.mediaType === 'drone_video' ? 'video' : 'frame'
   );
   const [showBoxes, setShowBoxes] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState<'All' | DetectionCategory>('All');
+  const [selectedCategory, setSelectedCategory] = useState<'All' | DetectionCategory>(
+    'All'
+  );
   const [selectedDetectionId, setSelectedDetectionId] = useState<string | null>(
     assessment.detections[0]?.id ?? null
   );
@@ -56,6 +58,25 @@ export const DetectionAndVideoPage: React.FC<DetectionAndVideoPageProps> = ({
       return true;
     });
   }, [assessment.detections, selectedCategory, settings.confidenceThreshold]);
+
+  const categoryCounts = useMemo(() => {
+    const aboveThreshold = assessment.detections.filter(
+      (d) => d.confidence >= settings.confidenceThreshold
+    );
+    const counts: Record<'All' | DetectionCategory, number> = {
+      All: aboveThreshold.length,
+      People: 0,
+      Vehicles: 0,
+      Buildings: 0,
+      Roads: 0,
+      'Flood-Affected Region': 0,
+      'Damaged Infrastructure': 0,
+    };
+    for (const det of aboveThreshold) {
+      counts[det.category] = (counts[det.category] ?? 0) + 1;
+    }
+    return counts;
+  }, [assessment.detections, settings.confidenceThreshold]);
 
   // Animate simulated flyover clock when playing in Annotated Video tab
   useEffect(() => {
@@ -157,8 +178,7 @@ export const DetectionAndVideoPage: React.FC<DetectionAndVideoPageProps> = ({
         confidence: d.confidence,
         timestampSec: d.timestampSec,
         bbox: d.bbox,
-        coordinates:
-          d.latitude && d.longitude ? [d.latitude, d.longitude] : null,
+        coordinates: d.latitude && d.longitude ? [d.latitude, d.longitude] : null,
       })),
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
@@ -173,8 +193,7 @@ export const DetectionAndVideoPage: React.FC<DetectionAndVideoPageProps> = ({
   };
 
   const activeDetection: DetectedObject | undefined =
-    filteredDetections.find((d) => d.id === selectedDetectionId) ??
-    filteredDetections[0];
+    filteredDetections.find((d) => d.id === selectedDetectionId) ?? filteredDetections[0];
 
   // Subtle horizontal pan offset during simulated drone flyover playback
   const panShiftPct =
@@ -185,30 +204,32 @@ export const DetectionAndVideoPage: React.FC<DetectionAndVideoPageProps> = ({
   return (
     <div className="space-y-6">
       {/* Header & Mode Switch */}
-      <section className="bg-[#0B111E] border border-slate-800/80 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <section className="bg-white dark:bg-[#0D1424] border border-slate-200 dark:border-slate-800/90 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xs">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            aria-pressed={subTab === 'frame'}
             onClick={() => setSubTab('frame')}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
               subTab === 'frame'
-                ? 'bg-orange-600 text-white'
-                : 'bg-[#111827] text-slate-300 border border-slate-800 hover:border-slate-700'
+                ? 'bg-orange-600 text-white shadow-xs'
+                : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
             }`}
           >
-            <ScanSearch className="w-4 h-4" />
+            <ScanSearch aria-hidden="true" className="w-4 h-4" />
             <span>Object Detection Results</span>
           </button>
           <button
             type="button"
+            aria-pressed={subTab === 'video'}
             onClick={() => setSubTab('video')}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
               subTab === 'video'
-                ? 'bg-orange-600 text-white'
-                : 'bg-[#111827] text-slate-300 border border-slate-800 hover:border-slate-700'
+                ? 'bg-orange-600 text-white shadow-xs'
+                : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
             }`}
           >
-            <Film className="w-4 h-4" />
+            <Film aria-hidden="true" className="w-4 h-4" />
             <span>Annotated Video Analysis</span>
           </button>
         </div>
@@ -217,26 +238,30 @@ export const DetectionAndVideoPage: React.FC<DetectionAndVideoPageProps> = ({
           <button
             type="button"
             onClick={() => setShowBoxes((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#111827] hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200 cursor-pointer"
           >
-            {showBoxes ? <Eye className="w-3.5 h-3.5 text-orange-400" /> : <EyeOff className="w-3.5 h-3.5" />}
+            {showBoxes ? (
+              <Eye className="w-3.5 h-3.5 text-orange-600 dark:text-orange-400" aria-hidden="true" />
+            ) : (
+              <EyeOff className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" aria-hidden="true" />
+            )}
             <span>{showBoxes ? 'Hide Boxes' : 'Show Boxes'}</span>
           </button>
           <button
             type="button"
             onClick={handleDownloadAnnotatedPng}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#111827] hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-emerald-400" />
+            <Download className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
             <span>Download Annotated Frame</span>
           </button>
           {subTab === 'video' && (
             <button
               type="button"
               onClick={handleDownloadAnnotatedVideoJson}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#111827] hover:bg-slate-800 border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-medium text-slate-800 dark:text-slate-200 cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5 text-sky-400" />
+              <Download className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
               <span>Export Video Track JSON</span>
             </button>
           )}
@@ -257,28 +282,22 @@ export const DetectionAndVideoPage: React.FC<DetectionAndVideoPageProps> = ({
           ] as const
         ).map((cat) => {
           const active = selectedCategory === cat;
-          const count =
-            cat === 'All'
-              ? assessment.detections.filter(
-                  (d) => d.confidence >= settings.confidenceThreshold
-                ).length
-              : assessment.detections.filter(
-                  (d) =>
-                    d.category === cat && d.confidence >= settings.confidenceThreshold
-                ).length;
+          const count = categoryCounts[cat];
           return (
             <button
               key={cat}
               type="button"
+              aria-pressed={active}
               onClick={() => setSelectedCategory(cat)}
               className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                 active
-                  ? 'bg-slate-800 text-white border-orange-500/60'
-                  : 'bg-[#0B111E] text-slate-400 border-slate-800 hover:text-white'
+                  ? 'bg-slate-900 dark:bg-orange-600 text-white border-slate-900 dark:border-orange-500'
+                  : 'bg-white dark:bg-[#0D1424] text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/80'
               }`}
             >
               {cat !== 'All' && (
                 <span
+                  aria-hidden="true"
                   className="w-2.5 h-2.5 rounded-xs"
                   style={{ backgroundColor: CATEGORY_COLORS[cat] }}
                 />
@@ -293,19 +312,20 @@ export const DetectionAndVideoPage: React.FC<DetectionAndVideoPageProps> = ({
       {/* Main Viewport + Inspector */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         {/* Annotated Frame / Video Canvas */}
-        <section className="xl:col-span-2 bg-[#0B111E] border border-slate-800/80 rounded-xl p-4 space-y-3">
-          <div className="flex items-center justify-between text-xs text-slate-400">
+        <section className="xl:col-span-2 bg-white dark:bg-[#0D1424] border border-slate-200 dark:border-slate-800/90 rounded-xl p-4 space-y-3 shadow-xs">
+          <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
             <span>
               {assessment.dataOrigin} · {assessment.fileName}
             </span>
             <span className="font-mono tabular-nums">
-              Threshold ≥ {Math.round(settings.confidenceThreshold * 100)}% · {filteredDetections.length} detections
+              Threshold ≥ {Math.round(settings.confidenceThreshold * 100)}% ·{' '}
+              {filteredDetections.length} detections
             </span>
           </div>
 
           <div
             data-testid="detection-viewport"
-            className="relative aspect-video rounded-xl overflow-hidden border border-slate-800 bg-[#05080F]"
+            className="relative aspect-video rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950"
           >
             <div
               className="relative w-full h-full transition-transform duration-150"
@@ -327,7 +347,8 @@ export const DetectionAndVideoPage: React.FC<DetectionAndVideoPageProps> = ({
               ) : (
                 <img
                   src={assessment.mediaUrl}
-                  alt={assessment.title}
+                  alt={`Annotated aerial frame for ${assessment.title}`}
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
@@ -350,9 +371,7 @@ export const DetectionAndVideoPage: React.FC<DetectionAndVideoPageProps> = ({
                         width: `${det.bbox.width * 100}%`,
                         height: `${det.bbox.height * 100}%`,
                         borderColor: color,
-                        backgroundColor: isSelected
-                          ? `${color}26`
-                          : `${color}12`,
+                        backgroundColor: isSelected ? `${color}26` : `${color}12`,
                       }}
                       className={`absolute border-2 rounded-xs transition-all cursor-pointer text-left focus:outline-none ${
                         isSelected ? 'ring-2 ring-white z-20' : 'z-10 hover:z-20'
@@ -360,7 +379,7 @@ export const DetectionAndVideoPage: React.FC<DetectionAndVideoPageProps> = ({
                     >
                       <span
                         style={{ backgroundColor: color }}
-                        className="absolute -top-5 left-0 px-1.5 py-0.5 text-[10px] font-semibold text-[#060911] whitespace-nowrap rounded-t-xs leading-tight"
+                        className="absolute -top-5 left-0 px-1.5 py-0.5 text-[10px] font-semibold text-slate-950 whitespace-nowrap rounded-t-xs leading-tight"
                       >
                         {det.category} · {Math.round(det.confidence * 100)}%
                       </span>
@@ -371,15 +390,19 @@ export const DetectionAndVideoPage: React.FC<DetectionAndVideoPageProps> = ({
 
             {/* Timestamp Telemetry Overlay in Video Mode */}
             {subTab === 'video' && (
-              <div className="absolute bottom-3 left-3 right-3 z-30 bg-[#060911]/85 backdrop-blur-xs border border-slate-700/80 rounded-lg px-3 py-2 flex items-center justify-between gap-3">
+              <div className="absolute bottom-3 left-3 right-3 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border border-slate-200 dark:border-slate-700 shadow-md rounded-lg px-3 py-2 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={handleTogglePlay}
-                    className="p-1.5 rounded-md bg-orange-600 hover:bg-orange-500 text-white cursor-pointer"
+                    className="p-1.5 rounded-md bg-orange-600 hover:bg-orange-700 text-white cursor-pointer"
                     aria-label={isPlaying ? 'Pause video' : 'Play video'}
                   >
-                    {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                    {isPlaying ? (
+                      <Pause className="w-3.5 h-3.5" />
+                    ) : (
+                      <Play className="w-3.5 h-3.5" />
+                    )}
                   </button>
                   <button
                     type="button"
@@ -388,16 +411,16 @@ export const DetectionAndVideoPage: React.FC<DetectionAndVideoPageProps> = ({
                       setCurrentTimeSec(0);
                       if (videoRef.current) videoRef.current.currentTime = 0;
                     }}
-                    className="p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                    className="p-1.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 cursor-pointer"
                     aria-label="Reset playback"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                   </button>
-                  <span className="font-mono text-xs text-white tabular-nums">
+                  <span className="font-mono text-xs text-slate-900 dark:text-white tabular-nums">
                     t = {currentTimeSec.toFixed(1)}s / {durationSec.toFixed(1)}s
                   </span>
                 </div>
-                <span className="text-[11px] text-slate-300 hidden sm:inline">
+                <span className="text-[11px] text-slate-600 dark:text-slate-400 hidden sm:inline">
                   {assessment.mediaType === 'drone_video'
                     ? 'Uploaded Drone Video Feed'
                     : 'Simulated Drone Flyover Track from Active Frame'}
@@ -408,50 +431,49 @@ export const DetectionAndVideoPage: React.FC<DetectionAndVideoPageProps> = ({
         </section>
 
         {/* Right: Selected Detection & List */}
-        <section className="bg-[#0B111E] border border-slate-800/80 rounded-xl p-4 flex flex-col gap-4 max-h-[540px]">
+        <section className="bg-white dark:bg-[#0D1424] border border-slate-200 dark:border-slate-800/90 rounded-xl p-4 flex flex-col gap-4 max-h-[540px] shadow-xs">
           {activeDetection ? (
-            <div className="p-3.5 rounded-lg bg-[#111827] border border-slate-800 space-y-2">
+            <div className="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-2">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span
-                  className="font-semibold"
-                  style={{ color: CATEGORY_COLORS[activeDetection.category] }}
-                >
+                <span className="font-semibold text-orange-700 dark:text-orange-400">
                   {activeDetection.category}
                 </span>
-                <span className="font-mono text-slate-300 tabular-nums">
+                <span className="font-mono text-slate-700 dark:text-slate-300 tabular-nums">
                   {Math.round(activeDetection.confidence * 100)}% conf
                 </span>
               </div>
-              <h3 className="font-display text-sm font-semibold text-white">
+              <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
                 {activeDetection.label}
               </h3>
               <div className="grid grid-cols-2 gap-2 text-xs pt-1">
                 <div>
-                  <span className="text-slate-400">Damage Tier</span>
-                  <p className="text-white font-medium">{activeDetection.damageLevel}</p>
+                  <span className="text-slate-600 dark:text-slate-400">Damage Tier</span>
+                  <p className="text-slate-900 dark:text-slate-100 font-medium">
+                    {activeDetection.damageLevel}
+                  </p>
                 </div>
                 <div>
-                  <span className="text-slate-400">Timestamp</span>
-                  <p className="font-mono text-white tabular-nums">
+                  <span className="text-slate-600 dark:text-slate-400">Timestamp</span>
+                  <p className="font-mono text-slate-900 dark:text-slate-100 tabular-nums">
                     {activeDetection.timestampSec.toFixed(1)}s
                   </p>
                 </div>
                 <div>
-                  <span className="text-slate-400">Geo Coordinate</span>
-                  <p className="font-mono text-slate-200 tabular-nums">
+                  <span className="text-slate-600 dark:text-slate-400">Geo Coordinate</span>
+                  <p className="font-mono text-slate-800 dark:text-slate-200 tabular-nums">
                     {activeDetection.latitude?.toFixed(5) ?? '—'},{' '}
                     {activeDetection.longitude?.toFixed(5) ?? '—'}
                   </p>
                 </div>
                 <div>
-                  <span className="text-slate-400">Est. Error</span>
-                  <p className="font-mono text-emerald-400 tabular-nums">
+                  <span className="text-slate-600 dark:text-slate-400">Est. Error</span>
+                  <p className="font-mono text-emerald-700 dark:text-emerald-400 tabular-nums font-medium">
                     ±{activeDetection.positionalErrorM ?? '—'}m
                   </p>
                 </div>
               </div>
               {activeDetection.notes && (
-                <p className="text-xs text-slate-300 pt-1 border-t border-slate-800">
+                <p className="text-xs text-slate-700 dark:text-slate-300 pt-1 border-t border-slate-200 dark:border-slate-800">
                   {activeDetection.notes}
                 </p>
               )}
@@ -468,19 +490,19 @@ export const DetectionAndVideoPage: React.FC<DetectionAndVideoPageProps> = ({
                   onClick={() => setSelectedDetectionId(det.id)}
                   className={`w-full text-left p-2.5 rounded-lg border transition-colors cursor-pointer ${
                     selected
-                      ? 'bg-slate-800/80 border-orange-500/60'
-                      : 'bg-[#111827]/60 border-slate-800/80 hover:border-slate-700'
+                      ? 'bg-orange-50 dark:bg-orange-500/15 border-orange-400 dark:border-orange-500/50'
+                      : 'bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                   }`}
                 >
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-white truncate pr-2">
+                    <span className="font-medium text-slate-900 dark:text-white truncate pr-2">
                       {det.label}
                     </span>
-                    <span className="font-mono text-slate-400 tabular-nums shrink-0">
+                    <span className="font-mono text-slate-600 dark:text-slate-400 tabular-nums shrink-0">
                       {Math.round(det.confidence * 100)}%
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-400 mt-1">
+                  <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 mt-1">
                     <span>{det.category}</span>
                     <span>{det.damageLevel}</span>
                   </div>

@@ -1,7 +1,4 @@
-import type {
-  DisasterIncidentAssessment,
-  MediaSourceType,
-} from '../types/disaster';
+import type { DisasterIncidentAssessment, MediaSourceType } from '../types/disaster';
 
 export interface MediaValidationResult {
   valid: boolean;
@@ -17,11 +14,7 @@ const IMAGE_MIME_TYPES = new Set([
   'image/tiff',
 ]);
 
-const VIDEO_MIME_TYPES = new Set([
-  'video/mp4',
-  'video/webm',
-  'video/quicktime',
-]);
+const VIDEO_MIME_TYPES = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
 
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024; // 25 MB
 const MAX_VIDEO_BYTES = 150 * 1024 * 1024; // 150 MB

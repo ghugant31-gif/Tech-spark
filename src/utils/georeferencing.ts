@@ -1,7 +1,4 @@
-import type {
-  DetectedObject,
-  GeoreferenceTelemetry,
-} from '../types/disaster';
+import type { DetectedObject, GeoreferenceTelemetry } from '../types/disaster';
 
 const EARTH_RADIUS_M = 6378137;
 
@@ -43,7 +40,12 @@ export function computeGroundSwathMeters(telemetry: GeoreferenceTelemetry): {
   const safeAlt = Math.max(telemetry.altitudeMeters, 10);
   const widthM = (telemetry.sensorWidthMm * safeAlt) / safeFocal;
   const heightM = (telemetry.sensorHeightMm * safeAlt) / safeFocal;
-  const pitchFactor = 1 / Math.max(Math.cos((Math.min(Math.abs(telemetry.cameraPitchDeg), 65) * Math.PI) / 180), 0.35);
+  const pitchFactor =
+    1 /
+    Math.max(
+      Math.cos((Math.min(Math.abs(telemetry.cameraPitchDeg), 65) * Math.PI) / 180),
+      0.35
+    );
   const effectiveWidthM = widthM * pitchFactor;
   const effectiveHeightM = heightM * pitchFactor;
   const gsdCmPerPx = (effectiveWidthM * 100) / Math.max(telemetry.imageWidthPx, 1);

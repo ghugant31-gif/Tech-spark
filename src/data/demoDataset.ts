@@ -1,8 +1,7 @@
 import type { DisasterIncidentAssessment } from '../types/disaster';
 import { buildIntegratedAssessment } from '../utils/workflowEngine';
 
-export const OPERATOR_AVATAR_URL =
-  '/src/assets/images/operator_avatar_1796104138807.jpg';
+export const OPERATOR_AVATAR_URL = '/src/assets/images/operator_avatar_1796104138807.jpg';
 
 export const DEMO_SAMPLE_MEDIA = [
   {

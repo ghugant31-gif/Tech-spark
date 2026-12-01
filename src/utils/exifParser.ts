@@ -28,12 +28,7 @@ function readRational(view: DataView, offset: number, littleEndian: boolean): nu
   return num / den;
 }
 
-function dmsToDecimal(
-  deg: number,
-  min: number,
-  sec: number,
-  ref: string
-): number {
+function dmsToDecimal(deg: number, min: number, sec: number, ref: string): number {
   const sign = ref === 'S' || ref === 'W' ? -1 : 1;
   return Number((sign * (deg + min / 60 + sec / 3600)).toFixed(6));
 }
@@ -73,7 +68,13 @@ export function parseJpegExifMetadata(buffer: ArrayBuffer): ParsedExifMetadata |
 
         const readIfd = (
           dirOffset: number,
-          onEntry: (tag: number, type: number, count: number, valueOffset: number, inlineOffset: number) => void
+          onEntry: (
+            tag: number,
+            type: number,
+            count: number,
+            valueOffset: number,
+            inlineOffset: number
+          ) => void
         ) => {
           if (dirOffset + 2 > view.byteLength) return;
           const entries = view.getUint16(dirOffset, littleEndian);

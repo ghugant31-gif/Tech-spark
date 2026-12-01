@@ -13,11 +13,7 @@ export type PageId =
   | 'auth';
 
 export type DisasterType =
-  | 'Flood'
-  | 'Earthquake'
-  | 'Cyclone'
-  | 'Landslide'
-  | 'Urban Fire';
+  'Flood' | 'Earthquake' | 'Cyclone' | 'Landslide' | 'Urban Fire';
 
 export type MediaSourceType = 'satellite_image' | 'drone_image' | 'drone_video';
 
@@ -32,10 +28,7 @@ export type DetectionCategory =
   | 'Damaged Infrastructure';
 
 export type DamageLevel =
-  | 'No Visible Damage'
-  | 'Minor Damage'
-  | 'Moderate Damage'
-  | 'Severe Damage';
+  'No Visible Damage' | 'Minor Damage' | 'Moderate Damage' | 'Severe Damage';
 
 export type SeverityRating = 'Low' | 'Moderate' | 'High' | 'Critical';
 
@@ -214,7 +207,8 @@ export interface PlatformSettings {
   confidenceThreshold: number; // 0.3..0.95
   targetPositionalErrorM: number; // default 10
   edgeGpuEnabled: boolean;
-  edgeNodeTarget: 'Cloud Gemini 4 Hydrogen' | 'Edge TensorRT (Jetson Orin)' | 'Hybrid Cloud + Edge';
+  edgeNodeTarget:
+    'Cloud Gemini 4 Hydrogen' | 'Edge TensorRT (Jetson Orin)' | 'Hybrid Cloud + Edge';
   autoRunAgentsOnUpload: boolean;
   showDemoBanner: boolean;
 }

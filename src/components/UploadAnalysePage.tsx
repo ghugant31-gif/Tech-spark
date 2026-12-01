@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -10,6 +10,7 @@ import {
   Satellite,
   Sparkles,
   UploadCloud,
+  X,
 } from 'lucide-react';
 import type {
   DetectedObject,
@@ -24,6 +25,13 @@ import { DEMO_SAMPLE_MEDIA } from '../data/demoDataset';
 import { parseJpegExifMetadata, type ParsedExifMetadata } from '../utils/exifParser';
 import { validateMediaFile } from '../utils/exportFormats';
 import { buildIntegratedAssessment } from '../utils/workflowEngine';
+
+interface ToastNotification {
+  id: string;
+  tone: 'error' | 'warning' | 'success';
+  title: string;
+  message: string;
+}
 
 interface UploadAnalysePageProps {
   systemHealth: SystemHealth;
@@ -63,6 +71,27 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
   const [analyzing, setAnalyzing] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string>('');
+  const [toasts, setToasts] = useState<ToastNotification[]>([]);
+
+  const pushToast = useCallback(
+    (tone: ToastNotification['tone'], title: string, message: string) => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [...prev.slice(-2), { id, tone, title, message }]);
+    },
+    []
+  );
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  useEffect(() => {
+    if (toasts.length === 0) return;
+    const timer = window.setTimeout(() => {
+      setToasts((prev) => prev.slice(1));
+    }, 5500);
+    return () => window.clearTimeout(timer);
+  }, [toasts]);
 
   const handleFileChange = async (file: File | undefined) => {
     setErrorMessage('');
@@ -71,7 +100,9 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
 
     const validation = validateMediaFile(file, mediaChannel);
     if (!validation.valid) {
-      setErrorMessage(validation.error ?? 'Invalid file selected.');
+      const msg = validation.error ?? 'Invalid file selected.';
+      setErrorMessage(msg);
+      pushToast('error', 'Upload Validation Failed', msg);
       return;
     }
 
@@ -93,13 +124,14 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
           setLatInput(String(parsed.latitude));
           setLonInput(String(parsed.longitude));
           if (parsed.altitudeMeters) setAltInput(String(parsed.altitudeMeters));
-          setStatusMessage(
-            `Real EXIF GPS lock extracted: ${parsed.latitude.toFixed(5)}, ${parsed.longitude.toFixed(5)}`
-          );
+          const okMsg = `Real EXIF GPS lock extracted: ${parsed.latitude.toFixed(5)}, ${parsed.longitude.toFixed(5)}`;
+          setStatusMessage(okMsg);
+          pushToast('success', 'EXIF Telemetry Extracted', okMsg);
         } else {
-          setStatusMessage(
-            'File validated. No embedded EXIF GPS tags found; supply coordinates below or use reference datum.'
-          );
+          const warnMsg =
+            'File validated. No embedded EXIF GPS tags found; supply coordinates below or use reference datum.';
+          setStatusMessage(warnMsg);
+          pushToast('warning', 'EXIF GPS Absent', warnMsg);
         }
 
         const img = new Image();
@@ -107,16 +139,30 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
           setImageDims({ w: img.naturalWidth || 1920, h: img.naturalHeight || 1080 });
           setUploadProgress(100);
         };
+        img.onerror = () => {
+          setUploadProgress(100);
+          pushToast(
+            'warning',
+            'Preview Warning',
+            'Image metadata loaded, but browser could not decode preview dimensions.'
+          );
+        };
         img.src = objectUrl;
       } catch {
         setUploadProgress(100);
+        pushToast(
+          'warning',
+          'EXIF Parse Notice',
+          'File staged, but EXIF binary parsing encountered an unsupported header.'
+        );
       }
     } else {
       setExifData(null);
       setUploadProgress(100);
-      setStatusMessage(
-        'Drone video staged. You can capture a keyframe for Gemini Vision analysis or preview synchronized annotations.'
-      );
+      const vidMsg =
+        'Drone video staged. You can capture a keyframe for Gemini Vision analysis or preview synchronized annotations.';
+      setStatusMessage(vidMsg);
+      pushToast('success', 'Drone Video Staged', vidMsg);
     }
   };
 
@@ -133,7 +179,9 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
     setPreviewUrl(sample.mediaUrl);
     setPreviewFileName(sample.fileName);
     setUploadProgress(100);
-    setStatusMessage(`Loaded curated sample: ${sample.label} (DEMO DATA)`);
+    const msg = `Loaded curated sample: ${sample.label} (DEMO DATA)`;
+    setStatusMessage(msg);
+    pushToast('success', 'Sample Loaded', msg);
   };
 
   const extractBase64FromActivePreview = async (): Promise<{
@@ -168,8 +216,10 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
       };
     }
 
-    // Fetch local asset image
     const resp = await fetch(previewUrl);
+    if (!resp.ok) {
+      throw new Error(`Unable to fetch preview media (${resp.status}).`);
+    }
     const blob = await resp.blob();
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
@@ -193,8 +243,8 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
       origin: hasExifGps
         ? 'EXIF_MEASURED'
         : isUserFile
-        ? 'USER_SUPPLIED'
-        : 'SIMULATED_DEMO',
+          ? 'USER_SUPPLIED'
+          : 'SIMULATED_DEMO',
       latitude: lat,
       longitude: lon,
       altitudeMeters: alt,
@@ -204,7 +254,8 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
       cameraYawDeg: 12,
       cameraPitchDeg: mediaChannel === 'satellite_image' ? 0 : 18,
       cameraRollDeg: 0.4,
-      focalLengthMm: exifData?.focalLengthMm ?? (mediaChannel === 'satellite_image' ? 35 : 24),
+      focalLengthMm:
+        exifData?.focalLengthMm ?? (mediaChannel === 'satellite_image' ? 35 : 24),
       sensorWidthMm: 23.5,
       sensorHeightMm: 15.6,
       imageWidthPx: imageDims.w,
@@ -218,8 +269,8 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
       accuracyNotes: hasExifGps
         ? 'Derived directly from uploaded image EXIF GNSS metadata.'
         : isUserFile
-        ? 'No EXIF GPS in uploaded file; calculated from operator-supplied GNSS coordinates.'
-        : 'Simulated demo telemetry values for assessment demonstration.',
+          ? 'No EXIF GPS in uploaded file; calculated from operator-supplied GNSS coordinates.'
+          : 'Simulated demo telemetry values for assessment demonstration.',
     };
   };
 
@@ -290,22 +341,31 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
           `Live Gemini 4 Hydrogen assessment completed for ${sectorName}.`,
       });
 
-      await fetch('/api/incidents', {
+      const persistRes = await fetch('/api/incidents', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ incident: assessment }),
-      }).catch(() => undefined);
+      }).catch(() => null);
+
+      if (!persistRes || !persistRes.ok) {
+        pushToast(
+          'warning',
+          'Local Session Only',
+          'Analysis succeeded, but server persistence returned an error; results kept in current browser session.'
+        );
+      }
 
       setAnalyzing(false);
       onAssessmentComplete(assessment);
     } catch (err: unknown) {
       setAnalyzing(false);
       setStatusMessage('');
-      setErrorMessage(
+      const msg =
         err instanceof Error
           ? err.message
-          : 'Live AI analysis failed. You may run Demo Simulation Mode instead.'
-      );
+          : 'Live AI analysis failed. You may run Demo Simulation Mode instead.';
+      setErrorMessage(msg);
+      pushToast('error', 'Live Analysis Unavailable', msg);
     }
   };
 
@@ -319,7 +379,8 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
       const simulatedDetections: DetectedObject[] = [
         {
           id: `sim-det-${Date.now()}-1`,
-          category: disasterType === 'Flood' ? 'Flood-Affected Region' : 'Damaged Infrastructure',
+          category:
+            disasterType === 'Flood' ? 'Flood-Affected Region' : 'Damaged Infrastructure',
           label: `${disasterType} Primary Impact Corridor (Simulated)`,
           confidence: 0.93,
           damageLevel: 'Severe Damage',
@@ -386,22 +447,65 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 relative">
+      {/* Floating Toast Notification Stack */}
+      {toasts.length > 0 && (
+        <div
+          aria-live="polite"
+          className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"
+        >
+          {toasts.map((toast) => (
+            <div
+              key={toast.id}
+              role={toast.tone === 'error' ? 'alert' : 'status'}
+              className={`pointer-events-auto rounded-xl border p-3.5 shadow-lg flex items-start gap-2.5 text-xs backdrop-blur-md transition-all ${
+                toast.tone === 'error'
+                  ? 'bg-red-50/95 border-red-300 text-red-900 dark:bg-red-950/95 dark:border-red-500/50 dark:text-red-100'
+                  : toast.tone === 'warning'
+                    ? 'bg-amber-50/95 border-amber-300 text-amber-900 dark:bg-amber-950/95 dark:border-amber-500/50 dark:text-amber-100'
+                    : 'bg-emerald-50/95 border-emerald-300 text-emerald-900 dark:bg-emerald-950/95 dark:border-emerald-500/50 dark:text-emerald-100'
+              }`}
+            >
+              {toast.tone === 'error' || toast.tone === 'warning' ? (
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              )}
+              <div className="flex-1 min-w-0">
+                <p className="font-semibold">{toast.title}</p>
+                <p className="opacity-90 mt-0.5 leading-snug">{toast.message}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => dismissToast(toast.id)}
+                aria-label="Dismiss notification"
+                className="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Channel Selector & Sample Loader */}
-      <section className="bg-[#0B111E] border border-slate-800/80 rounded-xl p-5 space-y-4">
+      <section className="bg-white dark:bg-[#0D1424] border border-slate-200 dark:border-slate-800/90 shadow-xs rounded-xl p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <h2 className="font-display text-lg font-semibold text-white">
-              Ingest Satellite or Drone Reconnaissance Data
+            <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+              Upload Satellite or Drone Footage
             </h2>
-            <p className="text-sm text-slate-400 mt-0.5">
-              Upload real satellite imagery, UAV photos, or drone video. No live satellite stream is fabricated when no file is uploaded.
+            <p className="text-sm text-slate-600 dark:text-slate-300 mt-0.5">
+              Drop in real satellite imagery, drone photos, or aerial video. Nothing is
+              treated as live field data unless you actually upload it.
             </p>
           </div>
           <div className="flex items-center gap-2 text-xs">
             <span
               className={`font-medium ${
-                systemHealth.geminiConfigured ? 'text-emerald-400' : 'text-amber-400'
+                systemHealth.geminiConfigured
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-amber-700 dark:text-amber-400'
               }`}
             >
               {systemHealth.geminiConfigured
@@ -443,20 +547,26 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
                   setMediaChannel(ch.id);
                   setErrorMessage('');
                 }}
-                className={`p-3.5 rounded-xl border text-left flex items-start gap-3 transition-colors cursor-pointer ${
+                aria-pressed={active}
+                className={`p-3.5 rounded-xl border text-left flex items-start gap-3 transition-all duration-150 cursor-pointer ${
                   active
-                    ? 'bg-orange-500/12 border-orange-500/60 text-white'
-                    : 'bg-[#111827] border-slate-800 text-slate-300 hover:border-slate-700'
+                    ? 'bg-orange-50 border-orange-400 text-slate-900 dark:bg-orange-500/15 dark:border-orange-500/60 dark:text-white'
+                    : 'bg-slate-50 dark:bg-slate-900/75 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-100/70 dark:hover:bg-slate-800/80'
                 }`}
               >
                 <Icon
+                  aria-hidden="true"
                   className={`w-5 h-5 mt-0.5 shrink-0 ${
-                    active ? 'text-orange-400' : 'text-slate-400'
+                    active
+                      ? 'text-orange-600 dark:text-orange-400'
+                      : 'text-slate-500 dark:text-slate-400'
                   }`}
                 />
                 <div className="min-w-0">
                   <p className="text-sm font-semibold">{ch.label}</p>
-                  <p className="text-xs text-slate-400 mt-0.5">{ch.sub}</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                    {ch.sub}
+                  </p>
                 </div>
               </button>
             );
@@ -467,10 +577,10 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
       {/* Main Upload Dropzone + Configuration Split */}
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-6">
         {/* Left: Dropzone & Preview */}
-        <section className="xl:col-span-3 bg-[#0B111E] border border-slate-800/80 rounded-xl p-5 space-y-4">
+        <section className="xl:col-span-3 bg-white dark:bg-[#0D1424] border border-slate-200 dark:border-slate-800/90 shadow-xs rounded-xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-display text-base font-semibold text-white">
-              Media Dropzone & Preview
+            <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+              Media Dropzone &amp; Preview
             </h3>
             <div className="flex flex-wrap items-center gap-1.5">
               {DEMO_SAMPLE_MEDIA.map((sample) => (
@@ -478,7 +588,7 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
                   key={sample.id}
                   type="button"
                   onClick={() => handleSelectSample(sample.id)}
-                  className="px-2.5 py-1 rounded-md bg-[#111827] hover:bg-slate-800 border border-slate-700 text-[11px] font-medium text-slate-300 whitespace-nowrap cursor-pointer"
+                  className="px-2.5 py-1 rounded-md bg-slate-50 hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-200 whitespace-nowrap cursor-pointer"
                 >
                   Load {sample.disasterType} Demo
                 </button>
@@ -493,8 +603,11 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
               e.preventDefault();
               handleFileChange(e.dataTransfer.files?.[0]);
             }}
-            className="border-2 border-dashed border-slate-700/80 hover:border-orange-500/60 rounded-xl p-5 bg-[#070B14] transition-colors text-center space-y-3"
+            className="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-orange-500 dark:hover:border-orange-500 rounded-xl p-5 bg-slate-50 dark:bg-slate-900/60 transition-colors text-center space-y-3"
           >
+            <label htmlFor="disaster-media-upload" className="sr-only">
+              Upload {mediaChannel.replace('_', ' ')} file
+            </label>
             <input
               ref={fileInputRef}
               type="file"
@@ -507,12 +620,15 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
               className="sr-only"
               id="disaster-media-upload"
             />
-            <UploadCloud className="w-8 h-8 text-orange-400 mx-auto" />
+            <UploadCloud
+              aria-hidden="true"
+              className="w-8 h-8 text-orange-600 dark:text-orange-400 mx-auto"
+            />
             <div>
-              <p className="text-sm font-medium text-white">
+              <p className="text-sm font-medium text-slate-900 dark:text-white">
                 Drag and drop your {mediaChannel.replace('_', ' ')} here
               </p>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                 {mediaChannel === 'drone_video'
                   ? 'Supports MP4, WebM, MOV up to 150 MB'
                   : 'Supports JPEG, PNG, WebP, TIFF up to 25 MB (reads EXIF GPS automatically)'}
@@ -521,7 +637,7 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="px-4 py-2 rounded-lg bg-[#111827] hover:bg-slate-800 border border-slate-700 text-xs font-medium text-white cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-600 text-xs font-medium text-slate-800 dark:text-slate-100 cursor-pointer"
             >
               Browse Local File
             </button>
@@ -531,16 +647,16 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
           {uploadProgress > 0 && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-300 font-mono truncate">
+                <span className="text-slate-700 dark:text-slate-300 font-mono truncate">
                   {previewFileName} ({isUserFile ? 'USER UPLOAD' : 'DEMO ASSET'})
                 </span>
-                <span className="font-mono text-emerald-400 tabular-nums">
+                <span className="font-mono text-emerald-700 dark:text-emerald-400 tabular-nums">
                   {uploadProgress}% Ready
                 </span>
               </div>
-              <div className="h-2 bg-[#111827] rounded-full overflow-hidden">
+              <div className="h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-orange-500 transition-all duration-300"
+                  className="h-full bg-orange-600 transition-all duration-300"
                   style={{ width: `${uploadProgress}%` }}
                 />
               </div>
@@ -548,7 +664,7 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
           )}
 
           {/* Live Preview */}
-          <div className="relative rounded-xl overflow-hidden border border-slate-800 bg-[#060911] aspect-video">
+          <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-900 aspect-video">
             {mediaChannel === 'drone_video' && isUserFile ? (
               <video
                 ref={videoPreviewRef}
@@ -560,28 +676,30 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
             ) : (
               <img
                 src={previewUrl}
-                alt={`Preview of ${previewFileName}`}
+                alt={`Disaster reconnaissance preview for ${previewFileName}`}
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
             )}
-            <div className="absolute top-3 left-3 bg-[#060911]/85 border border-slate-700/80 rounded-lg px-2.5 py-1 text-[11px] font-medium text-orange-300">
-              {isUserFile ? 'UPLOADED MEDIA' : 'DEMO SAMPLE MEDIA'} · {imageDims.w}×{imageDims.h}
+            <div className="absolute top-3 left-3 bg-white/95 dark:bg-[#0B111E]/95 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-orange-700 dark:text-orange-400 shadow-xs">
+              {isUserFile ? 'UPLOADED MEDIA' : 'DEMO SAMPLE MEDIA'} · {imageDims.w}×
+              {imageDims.h}
             </div>
           </div>
         </section>
 
         {/* Right: Parameters & Execution */}
-        <section className="xl:col-span-2 bg-[#0B111E] border border-slate-800/80 rounded-xl p-5 flex flex-col justify-between gap-5">
+        <section className="xl:col-span-2 bg-white dark:bg-[#0D1424] border border-slate-200 dark:border-slate-800/90 shadow-xs rounded-xl p-5 flex flex-col justify-between gap-5">
           <div className="space-y-4">
-            <h3 className="font-display text-base font-semibold text-white">
-              Assessment Parameters & Telemetry
+            <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+              Assessment Parameters &amp; Telemetry
             </h3>
 
             <div>
               <label
                 htmlFor="disaster-type-select"
-                className="block text-xs font-medium text-slate-300 mb-1.5"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
               >
                 Disaster Type
               </label>
@@ -589,7 +707,7 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
                 id="disaster-type-select"
                 value={disasterType}
                 onChange={(e) => setDisasterType(e.target.value as DisasterType)}
-                className="w-full bg-[#111827] border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-orange-500"
               >
                 <option value="Flood">Flood</option>
                 <option value="Earthquake">Earthquake</option>
@@ -602,7 +720,7 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
             <div>
               <label
                 htmlFor="sector-name-input"
-                className="block text-xs font-medium text-slate-300 mb-1.5"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
               >
                 Sector / Incident Name
               </label>
@@ -611,18 +729,20 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
                 type="text"
                 value={sectorName}
                 onChange={(e) => setSectorName(e.target.value)}
-                className="w-full bg-[#111827] border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-orange-500"
               />
             </div>
 
-            <div className="pt-2 border-t border-slate-800 space-y-3">
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-3">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-slate-300">
+                <span className="font-medium text-slate-700 dark:text-slate-300">
                   Georeference Anchor (WGS84)
                 </span>
                 <span
                   className={
-                    exifData?.hasGpsLock ? 'text-emerald-400 font-medium' : 'text-slate-400'
+                    exifData?.hasGpsLock
+                      ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                      : 'text-slate-600 dark:text-slate-400'
                   }
                 >
                   {exifData?.hasGpsLock ? 'EXIF GPS Lock' : 'Manual / Demo Ref'}
@@ -630,7 +750,10 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label htmlFor="lat-input" className="block text-[11px] text-slate-400 mb-1">
+                  <label
+                    htmlFor="lat-input"
+                    className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1"
+                  >
                     Latitude
                   </label>
                   <input
@@ -638,11 +761,14 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
                     type="text"
                     value={latInput}
                     onChange={(e) => setLatInput(e.target.value)}
-                    className="w-full bg-[#111827] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white"
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-slate-100"
                   />
                 </div>
                 <div>
-                  <label htmlFor="lon-input" className="block text-[11px] text-slate-400 mb-1">
+                  <label
+                    htmlFor="lon-input"
+                    className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1"
+                  >
                     Longitude
                   </label>
                   <input
@@ -650,11 +776,14 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
                     type="text"
                     value={lonInput}
                     onChange={(e) => setLonInput(e.target.value)}
-                    className="w-full bg-[#111827] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white"
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-slate-100"
                   />
                 </div>
                 <div>
-                  <label htmlFor="alt-input" className="block text-[11px] text-slate-400 mb-1">
+                  <label
+                    htmlFor="alt-input"
+                    className="block text-[11px] text-slate-600 dark:text-slate-400 mb-1"
+                  >
                     Alt (m)
                   </label>
                   <input
@@ -662,28 +791,43 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
                     type="text"
                     value={altInput}
                     onChange={(e) => setAltInput(e.target.value)}
-                    className="w-full bg-[#111827] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white"
+                    className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-900 dark:text-slate-100"
                   />
                 </div>
               </div>
             </div>
 
             {statusMessage && (
-              <div className="p-3 rounded-lg bg-slate-800/70 border border-slate-700 flex items-start gap-2 text-xs text-slate-200">
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+              <div
+                role="status"
+                className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-500/40 flex items-start gap-2 text-xs text-emerald-900 dark:text-emerald-200"
+              >
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                 <span>{statusMessage}</span>
               </div>
             )}
 
             {errorMessage && (
-              <div className="p-3 rounded-lg bg-red-950/60 border border-red-700/60 flex items-start gap-2 text-xs text-red-200">
-                <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                <span>{errorMessage}</span>
+              <div
+                role="alert"
+                className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-500/40 space-y-2 text-xs text-red-900 dark:text-red-200"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+                  <span>{errorMessage}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleRunDemoSimulation}
+                  className="px-2.5 py-1 rounded bg-red-600 hover:bg-red-500 text-white font-medium cursor-pointer"
+                >
+                  Run Demo Simulation Instead
+                </button>
               </div>
             )}
           </div>
 
-          <div className="space-y-2.5 pt-4 border-t border-slate-800">
+          <div className="space-y-2.5 pt-4 border-t border-slate-200 dark:border-slate-800">
             <button
               type="button"
               disabled={analyzing}
@@ -702,14 +846,17 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
               type="button"
               disabled={analyzing}
               onClick={handleRunDemoSimulation}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#111827] hover:bg-slate-800 border border-slate-700 disabled:opacity-60 text-xs font-medium text-slate-200 transition-colors cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 disabled:opacity-60 text-xs font-medium text-slate-800 dark:text-slate-100 transition-colors cursor-pointer"
             >
-              <Play className="w-3.5 h-3.5 text-amber-400" />
+              <Play className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
               <span>Run Demo Simulation Mode (Clearly Labeled)</span>
             </button>
 
-            <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400 pt-1">
-              <Cpu className="w-3.5 h-3.5 text-slate-500" />
+            <div className="flex items-center justify-center gap-2 text-[11px] text-slate-600 dark:text-slate-400 pt-1">
+              <Cpu
+                aria-hidden="true"
+                className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400"
+              />
               <span>Active Engine: {settings.edgeNodeTarget}</span>
             </div>
           </div>
@@ -718,3 +865,4 @@ export const UploadAnalysePage: React.FC<UploadAnalysePageProps> = ({
     </div>
   );
 };
+

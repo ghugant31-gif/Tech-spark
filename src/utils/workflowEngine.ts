@@ -156,7 +156,9 @@ export function buildSixAgentPipeline(params: {
   const vehicleCount = detections.filter((d) => d.category === 'Vehicles').length;
   const buildingCount = detections.filter((d) => d.category === 'Buildings').length;
   const roadCount = detections.filter((d) => d.category === 'Roads').length;
-  const floodCount = detections.filter((d) => d.category === 'Flood-Affected Region').length;
+  const floodCount = detections.filter(
+    (d) => d.category === 'Flood-Affected Region'
+  ).length;
 
   const definitions: Omit<AgentStepState, 'status' | 'progress'>[] = [
     {
@@ -245,13 +247,18 @@ export function buildSixAgentPipeline(params: {
       name: 'Emergency Response Planning Agent',
       role: 'Synthesizes explainable dispatch plans and resource allocations awaiting authorized personnel sign-off.',
       durationMs: 410,
-      currentTask: 'Matching accessible hospitals, shelters, and staged units to priority zones',
-      inputsReceived: ['Priority Ranking (Agent 5)', 'Facility Capacity Matrix (Agent 4)'],
+      currentTask:
+        'Matching accessible hospitals, shelters, and staged units to priority zones',
+      inputsReceived: [
+        'Priority Ranking (Agent 5)',
+        'Facility Capacity Matrix (Agent 4)',
+      ],
       outputSummary: `Generated ${recommendations.length} explainable response plan(s). All plans gated behind authorized emergency personnel approval.`,
       sharedPayload: {
         plansGenerated: recommendations.length,
         requiresHumanApproval: true,
-        primaryHospital: recommendations[0]?.nearestAccessibleFacility ?? 'District General',
+        primaryHospital:
+          recommendations[0]?.nearestAccessibleFacility ?? 'District General',
       },
     },
   ];
@@ -261,7 +268,11 @@ export function buildSixAgentPipeline(params: {
       return { ...def, status: 'completed', progress: 100 };
     }
     if (def.id === activeStepLimit) {
-      return { ...def, status: activeStepLimit === 6 ? 'completed' : 'running', progress: activeStepLimit === 6 ? 100 : 68 };
+      return {
+        ...def,
+        status: activeStepLimit === 6 ? 'completed' : 'running',
+        progress: activeStepLimit === 6 ? 100 : 68,
+      };
     }
     return { ...def, status: 'idle', progress: 0 };
   });
@@ -293,9 +304,7 @@ export function buildIntegratedAssessment(params: {
     telemetryWithGsd
   );
 
-  const errors = geoDetections
-    .map((d) => d.positionalErrorM ?? 0)
-    .filter((v) => v > 0);
+  const errors = geoDetections.map((d) => d.positionalErrorM ?? 0).filter((v) => v > 0);
   const accuracy = evaluatePositionalAccuracy(
     errors,
     telemetryWithGsd.targetErrorThresholdM
@@ -339,7 +348,12 @@ export function buildIntegratedAssessment(params: {
         infrastructureType: d.category,
         damageLevel: d.damageLevel,
         estimatedLossIndex: lossMap[d.damageLevel],
-        affectedCount: d.damageLevel === 'Severe Damage' ? 14 : d.damageLevel === 'Moderate Damage' ? 7 : 2,
+        affectedCount:
+          d.damageLevel === 'Severe Damage'
+            ? 14
+            : d.damageLevel === 'Moderate Damage'
+              ? 7
+              : 2,
         latitude: d.latitude ?? finalizedTelemetry.latitude,
         longitude: d.longitude ?? finalizedTelemetry.longitude,
         summary:
@@ -373,8 +387,8 @@ export function buildIntegratedAssessment(params: {
         blockedRoadCount >= 2
           ? 'Severely Blocked'
           : blockedRoadCount === 1
-          ? 'Partially Blocked'
-          : 'Clear',
+            ? 'Partially Blocked'
+            : 'Clear',
       nearestAccessibleFacility: nearestHospital?.name ?? 'District Trauma Hospital',
       facilityDistanceKm: nearestHospital
         ? haversineDistanceKm(
@@ -388,8 +402,8 @@ export function buildIntegratedAssessment(params: {
         params.disasterType === 'Flood'
           ? 'Deploy swift-water rescue boats and establish elevated triage corridor along dry arterial bypass.'
           : params.disasterType === 'Earthquake'
-          ? 'Dispatch Urban Search & Rescue (USAR) canine/acoustic teams and heavy debris clearance unit before ambulance entry.'
-          : 'Deploy utility-clearance crew to clear downed lines/trees on main corridor and open coastal medical staging.',
+            ? 'Dispatch Urban Search & Rescue (USAR) canine/acoustic teams and heavy debris clearance unit before ambulance entry.'
+            : 'Deploy utility-clearance crew to clear downed lines/trees on main corridor and open coastal medical staging.',
       requiredResources:
         params.disasterType === 'Flood'
           ? ['2 Swift-Water Boats', '1 Paramedic Team', '60 Emergency Kits']
@@ -411,7 +425,11 @@ export function buildIntegratedAssessment(params: {
       facilityDistanceKm: 1.1,
       suggestedAction:
         'Open secondary access route to elevated shelter and stage mobile medical & potable water distribution.',
-      requiredResources: ['2 Evacuation Shuttles', '1 Mobile Generator', '120 Relief Rations'],
+      requiredResources: [
+        '2 Evacuation Shuttles',
+        '1 Mobile Generator',
+        '120 Relief Rations',
+      ],
       rationale:
         'Ensures displaced civilians and stranded vehicle occupants have verified clear egress away from secondary hazards.',
       approvalStatus: 'Pending Personnel Approval',
@@ -444,7 +462,8 @@ export function buildIntegratedAssessment(params: {
     .map((d) => {
       let category: MapFeature['category'] = 'damaged_building';
       if (d.category === 'People') category = 'detected_person';
-      else if (d.category === 'Roads' || d.category === 'Vehicles') category = 'blocked_road';
+      else if (d.category === 'Roads' || d.category === 'Vehicles')
+        category = 'blocked_road';
       else if (d.category === 'Flood-Affected Region') category = 'affected_area';
       else if (d.category === 'Buildings' || d.category === 'Damaged Infrastructure') {
         category = 'damaged_building';
@@ -461,8 +480,8 @@ export function buildIntegratedAssessment(params: {
           d.damageLevel === 'Severe Damage'
             ? 'Critical'
             : d.damageLevel === 'Moderate Damage'
-            ? 'High'
-            : 'Moderate',
+              ? 'High'
+              : 'Moderate',
         status: d.damageLevel,
         isDemoData: params.dataOrigin === 'DEMO DATA',
       };
@@ -510,9 +529,10 @@ export function buildIntegratedAssessment(params: {
         d.damageLevel !== 'No Visible Damage'
     ).length,
     affectedVehiclesCount: geoDetections.filter((d) => d.category === 'Vehicles').length,
-    availableResourcesCount: facilities.filter(
-      (f) => f.category === 'emergency_resource' || f.category === 'relief_centre'
-    ).length * 6,
+    availableResourcesCount:
+      facilities.filter(
+        (f) => f.category === 'emergency_resource' || f.category === 'relief_centre'
+      ).length * 6,
     activeAlertsCount: severeDetections.length + blockedRoadCount,
     executiveSummary: params.executiveSummary,
     detections: geoDetections,
